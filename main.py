@@ -96,7 +96,7 @@ def load_settings():
             "source", device_id
         )
 
-        DEVICE_LABEL = device_id
+        DEVICE_LABEL = SOURCE
 
     else:
         # Device has not yet been discovered.
