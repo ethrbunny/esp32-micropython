@@ -7,6 +7,10 @@ from machine import Pin, I2C
 
 from boards.loader import load_board
 from sensors.sht3x import SHT3x
+from sensors.scd40 import SCD40
+from sensors.dht22 import DHT22
+from sensors.bme680 import BME680
+from sensors.bme688 import BME688
 from common.wifi import connect_wifi
 from common.mqtt import MqttSend
 from common.device_config import DeviceConfig
@@ -37,6 +41,16 @@ print("MQTT client ID:", MQTT_CLIENT_ID)
 
 
 # --------------------------------------------------
+# Sensor registry
+# --------------------------------------------------
+SENSOR_DRIVERS = {
+    "sht3x": SHT3x,
+    "scd40": SCD40,
+    "dht22": DHT22,
+    "bme680": BME680,
+"bme688": BME688
+}
+# --------------------------------------------------
 # Configuration
 # --------------------------------------------------
 
@@ -53,7 +67,6 @@ print("Local config version:", device_config.version)
 
 
 def load_settings():
-
     global SENSOR_TYPE
     global SAMPLE_INTERVAL
     global MQTT_TOPIC
@@ -63,21 +76,15 @@ def load_settings():
     global TXPOWER
     global DEVICE_LABEL
 
-    SENSOR_TYPE = device_config.get("sensor", "sht3x")
+    SENSOR_TYPE = device_config.get("sensor", "dht22")
 
     SAMPLE_INTERVAL = device_config.get(
         "sampling_interval", 60
     )
 
-    # Registered device identity.
-
     device_id = device_config.device_id
 
     if device_id:
-
-        # MQTT topic selection:
-        # 1. Explicit full topic takes precedence.
-        # 2. Otherwise construct from configurable prefix + device ID.
 
         explicit_topic = device_config.get_nested(
             "mqtt", "topic", None
@@ -99,7 +106,6 @@ def load_settings():
         DEVICE_LABEL = SOURCE
 
     else:
-        # Device has not yet been discovered.
         MQTT_TOPIC = None
         SOURCE = None
         DEVICE_LABEL = None
@@ -118,6 +124,7 @@ def load_settings():
         TXPOWER = device_config.get_nested(
             "wifi", "txpower", 12
         )
+
 
 load_settings()
 
@@ -141,10 +148,25 @@ i2c = I2C(
 
 print("I2C devices:", [hex(x) for x in i2c.scan()])
 
-sensor = SHT3x(i2c)
+# --------------------------------------------------
+# Initialize sensor
+# --------------------------------------------------
 
-print("SHT3x initialized")
+sensor_class = SENSOR_DRIVERS.get(SENSOR_TYPE)
 
+if sensor_class is None:
+    raise ValueError("Unsupported sensor: " + SENSOR_TYPE)
+
+if SENSOR_TYPE == "dht22":
+    sensor = sensor_class(pin=4)
+else:
+
+    sensor = sensor_class(i2c)
+
+sensor.stop()
+sensor.start()
+
+print(SENSOR_TYPE, "initialized")
 
 # --------------------------------------------------
 # Connect Wi-Fi
@@ -198,15 +220,17 @@ if wifi_connected:
 
         load_settings()
 
-        print("Effective configuration version:",
-              device_config.version)
+        print(
+            "Effective configuration version:",
+            device_config.version
+        )
+
 
 # --------------------------------------------------
 # Initialize display
 # --------------------------------------------------
 
 display_module = None
-
 
 if wifi_connected:
 
@@ -221,15 +245,17 @@ if wifi_connected:
         try:
 
             from displays import display as display_module
+
             if display_module.init(i2c, BOARD, device_config):
                 print("OLED initialized")
-
             else:
                 display_module = None
                 print("OLED initialization failed")
+
         except Exception as e:
             print("Display initialization failed:", e)
             display_module = None
+
     else:
         print("No display configured")
 
@@ -245,7 +271,6 @@ def show_status(**kwargs):
             display_module.show_status(**kwargs)
 
         except Exception as e:
-
             print("Display update failed:", e)
 
 
@@ -254,7 +279,6 @@ def show_status(**kwargs):
 # --------------------------------------------------
 
 mqtt = None
-
 
 if wifi_connected:
 
@@ -319,12 +343,13 @@ if wifi_connected:
 
             readings = sensor.read()
 
-            temperature = readings["temperature"]
-            humidity = readings["humidity"]
-
+            if readings is None:
+                print("Sensor measurement not ready")
+                time.sleep(1)
+                continue
 
             # --------------------------------------
-            # Build MQTT payload
+            # Build generic MQTT payload
             # --------------------------------------
 
             payload = {
@@ -332,10 +357,10 @@ if wifi_connected:
                 "sensor": SENSOR_TYPE,
                 "source": SOURCE,
                 "hardware_id": HARDWARE_ID,
-                "temperature": temperature,
-                "humidity": humidity,
                 "path": "mqtt"
             }
+
+            payload.update(readings)
 
             msg = ujson.dumps(payload)
 
@@ -347,23 +372,16 @@ if wifi_connected:
             if mqtt is None or not mqtt.connected or not MQTT_TOPIC:
                 print("MQTT unavailable or topic not configured")
                 published = False
+
             else:
                 published = mqtt.sendmsg(
                     msg,
                     MQTT_TOPIC.encode()
                 )
 
-            published = mqtt.sendmsg(
-                msg,
-                MQTT_TOPIC.encode()
-            )
-
             if published:
-
                 print("Published:", msg)
-
             else:
-
                 print("Publish failed")
 
 
@@ -374,8 +392,8 @@ if wifi_connected:
             wifi_rssi = wlan.status("rssi")
 
             show_status(
-                temperature=temperature,
-                humidity=humidity,
+                temperature=readings.get("temperature"),
+                humidity=readings.get("humidity"),
                 wifi_rssi=wifi_rssi,
                 mqtt=published
             )
