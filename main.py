@@ -2,6 +2,7 @@
 import time
 import ujson
 import machine
+import os
 
 from machine import Pin, I2C
 
@@ -11,6 +12,7 @@ from sensors.scd40 import SCD40
 from sensors.dht22 import DHT22
 from sensors.bme680 import BME680
 from sensors.bme688 import BME688
+from sensors.ens160 import ENS160
 from common.wifi import connect_wifi
 from common.mqtt import MqttSend
 from common.device_config import DeviceConfig
@@ -33,7 +35,8 @@ MQTT_CLIENT_ID = (
 
 CONFIG_SERVER = "http://10.0.0.71:5001"
 
-FIRMWARE_VERSION = "1.29.0"
+MICROPYTHON_VERSION = os.uname().release
+SOFTWARE_VERSION = "2027.01.01-01"
 
 print("Hardware ID:", HARDWARE_ID)
 print("Board:", BOARD_TYPE)
@@ -48,7 +51,8 @@ SENSOR_DRIVERS = {
     "scd40": SCD40,
     "dht22": DHT22,
     "bme680": BME680,
-"bme688": BME688
+    "bme688": BME688,
+    "ens160": ENS160
 }
 # --------------------------------------------------
 # Configuration
@@ -75,8 +79,10 @@ def load_settings():
     global MQTT_PORT
     global TXPOWER
     global DEVICE_LABEL
+    global LOCATION
 
     SENSOR_TYPE = device_config.get("sensor", "dht22")
+    LOCATION = device_config.get("location")
 
     SAMPLE_INTERVAL = device_config.get(
         "sampling_interval", 60
@@ -351,7 +357,6 @@ if wifi_connected:
             # --------------------------------------
             # Build generic MQTT payload
             # --------------------------------------
-
             payload = {
                 "board": BOARD_TYPE,
                 "sensor": SENSOR_TYPE,
@@ -361,9 +366,9 @@ if wifi_connected:
             }
 
             payload.update(readings)
+            payload["location"] = LOCATION
 
             msg = ujson.dumps(payload)
-
 
             # --------------------------------------
             # Publish MQTT
