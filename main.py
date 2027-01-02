@@ -17,6 +17,8 @@ from common.wifi import connect_wifi
 from common.mqtt import MqttSend
 from common.device_config import DeviceConfig
 
+from software_version import SOFTWARE_VERSION
+
 
 # --------------------------------------------------
 # Device identity
@@ -35,8 +37,7 @@ MQTT_CLIENT_ID = (
 
 CONFIG_SERVER = "http://10.0.0.71:5001"
 
-MICROPYTHON_VERSION = os.uname().release
-SOFTWARE_VERSION = "2027.01.01-01"
+PYTHON_VERSION = os.uname().release
 
 print("Hardware ID:", HARDWARE_ID)
 print("Board:", BOARD_TYPE)
@@ -202,7 +203,8 @@ except Exception as e:
 if wifi_connected:
 
     if device_config.check(
-        firmware_version=FIRMWARE_VERSION
+            python_version=PYTHON_VERSION,
+            software_version=SOFTWARE_VERSION
     ):
 
         print(
@@ -329,7 +331,8 @@ if wifi_connected:
                 print("Checking central configuration...")
 
                 if device_config.check(
-                    firmware_version=FIRMWARE_VERSION
+                        python_version=PYTHON_VERSION,
+                        software_version=SOFTWARE_VERSION
                 ):
 
                     print(

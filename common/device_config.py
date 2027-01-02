@@ -184,15 +184,15 @@ class DeviceConfig:
         print("Device ID:", self.device_id)
 
         return True
-
-    def discover(self, firmware_version=None):
+    def discover(self, python_version=None, software_version=None):
 
         url = "{}/api/v1/devices/{}/discover".format(
             self.server, self.hardware_id
         )
 
         payload = {
-            "firmware_version": firmware_version
+            "python_version": python_version,
+            "software_version": software_version
         }
 
         response = None
@@ -292,9 +292,11 @@ class DeviceConfig:
             if response:
                 response.close()
 
-    def check(self, firmware_version=None):
-
-        device_data = self.discover(firmware_version)
+    def check(self, python_version=None, software_version=None):
+        device_data = self.discover(
+            python_version,
+            software_version
+        )
 
         if device_data is None:
             return False
